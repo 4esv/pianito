@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-23
+
+Fixes from the first run on a real piano, a spinet
+([field report](https://github.com/4esv/pianito/blob/main/docs/field-tests/2026-09-26-everett-spinet.md)),
+and a shorter start.
+
+### Changed
+
+- `pianito` with no flags starts tuning at once in Concert Pitch mode.
+  `--menu` opens the mode menu that used to come first. (#95)
+- A first `Space` on a note outside tolerance shows a warning and saves
+  nothing. A second `Space` saves the real reading. (#81)
+
+### Added
+
+- `--profile` starts Profile mode directly. (#95)
+
+### Fixed
+
+- Confirming a note after it decayed saved 0.0 cents. It now saves the last
+  confident reading, and does nothing if there was none. (#80)
+- The key an octave below the target read as in tune. It now gives no
+  reading. (#82)
+- Profile mode searches around the expected note, so the low bass reads and
+  octave errors stop. (#83)
+- Bass notes up to 200 cents off are found. The limit was 100, which lost a
+  piano a semitone flat. (#84)
+- Profile mode fits each note from the whole strike instead of the last audio
+  frame. (#86)
+- Quitting Profile mode partway keeps the notes measured so far. (#87)
+- The default stretch curve is anchored at A4. A4 was 0.84 cents sharp. (#88)
+
 ## [0.1.0] - 2026-07-09
 
 First public release.
@@ -64,5 +96,6 @@ First public release.
 - Release binaries and installers via dist: shell installer and a Homebrew
   tap.
 
-[unreleased]: https://github.com/4esv/pianito/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/4esv/pianito/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/4esv/pianito/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/4esv/pianito/releases/tag/v0.1.0
