@@ -358,8 +358,9 @@ impl App {
             samples
         };
 
-        let partials = self.partial_analyzer.analyze(trimmed, freq);
-        profiling.set_current_partials(partials);
+        // The previous key may still be ringing a semitone below (issue #96).
+        let partials = self.partial_analyzer.analyze_excluding_flat(trimmed, freq);
+        profiling.set_current_partials(freq, partials);
     }
 
     /// Drain the pending beep request. Returns true at most once per lock:
@@ -1919,11 +1920,47 @@ mod tests {
 
         app.capture_profiling_partials(f0, 0.9, src.samples());
 
-        let expected = PartialAnalyzer::new(TEST_SAMPLE_RATE).analyze(src.samples(), f0);
+        let expected =
+            PartialAnalyzer::new(TEST_SAMPLE_RATE).analyze_excluding_flat(src.samples(), f0);
         assert!(!expected.is_empty(), "fixture must yield partials");
 
         let profiling = app.profiling.as_ref().unwrap();
         assert_eq!(profiling.current_partials(), expected.as_slice());
+    }
+
+    #[test]
+    fn test_capture_profiling_partials_ignores_the_ringing_previous_key() {
+        // Issue #96: G6 was recorded with F#6's partial 1, because F#6 was
+        // still ringing louder a semitone below.
+        let mut app = profiling_app();
+        let (previous, f0) = (1479.98, 1567.98);
+        app.profiling.as_mut().unwrap().set_target_freq(f0);
+        let ringing =
+            TestAudioSource::inharmonic(previous, 0.002, &[(1, 1.0)], 0.3, TEST_SAMPLE_RATE);
+        let struck = TestAudioSource::inharmonic(
+            f0,
+            0.002,
+            &[(1, 0.5), (2, 0.3), (3, 0.1)],
+            0.3,
+            TEST_SAMPLE_RATE,
+        );
+        let mixed: Vec<f32> = ringing
+            .samples()
+            .iter()
+            .zip(struck.samples())
+            .map(|(a, b)| a + b)
+            .collect();
+
+        app.capture_profiling_partials(f0, 0.9, &mixed);
+
+        let partials = app.profiling.as_ref().unwrap().current_partials();
+        let first = partials.iter().find(|p| p.n == 1).expect("partial 1");
+        let cents = 1200.0 * (first.freq_hz / f0).log2();
+        assert!(
+            cents.abs() < 10.0,
+            "partial 1 is {cents:.1} cents off G6: {} Hz",
+            first.freq_hz
+        );
     }
 
     #[test]
@@ -1975,8 +2012,8 @@ mod tests {
         app.capture_profiling_partials(f0, 0.9, second.samples());
 
         let analyzer = PartialAnalyzer::new(TEST_SAMPLE_RATE);
-        let expected_first = analyzer.analyze(first.samples(), f0);
-        let expected_second = analyzer.analyze(second.samples(), f0);
+        let expected_first = analyzer.analyze_excluding_flat(first.samples(), f0);
+        let expected_second = analyzer.analyze_excluding_flat(second.samples(), f0);
         assert!(
             !expected_first.is_empty() && !expected_second.is_empty(),
             "fixtures must yield partials"
@@ -2017,7 +2054,7 @@ mod tests {
             "fixture must be long enough to actually exercise trimming"
         );
         let trimmed = &samples[samples.len() - want..];
-        let expected = PartialAnalyzer::new(TEST_SAMPLE_RATE).analyze(trimmed, f0);
+        let expected = PartialAnalyzer::new(TEST_SAMPLE_RATE).analyze_excluding_flat(trimmed, f0);
 
         let profiling = app.profiling.as_ref().unwrap();
         assert_eq!(profiling.current_partials(), expected.as_slice());

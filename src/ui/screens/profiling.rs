@@ -44,7 +44,11 @@ pub struct ProfilingScreen {
     /// strike's frames instead of whichever one happened to arrive last.
     /// Reset on a note advance only - NOT by `clear`, which fires whenever a
     /// frame drops below the confidence floor, i.e. mid-strike.
-    partial_frames: Vec<Vec<Partial>>,
+    ///
+    /// Each frame keeps the pitch it was read at. The previous key can still
+    /// be ringing when the note advances, and its frames must not count
+    /// towards the new strike (issue #96).
+    partial_frames: Vec<(f32, Vec<Partial>)>,
     /// The profile being built.
     profile: PianoProfile,
 }
@@ -112,9 +116,24 @@ impl ProfilingScreen {
     /// audio window is available to analyze. Frames accumulate until the note
     /// is confirmed/skipped or stepped back; [`Self::current_partials`]
     /// exposes their reduction.
-    pub fn set_current_partials(&mut self, partials: Vec<Partial>) {
-        self.partial_frames.push(partials);
-        self.current_partials = reduce_partial_frames(&self.partial_frames);
+    ///
+    /// `reading_hz` is the pitch detected in the same window. The reduction
+    /// covers only the frames that agree with it.
+    pub fn set_current_partials(&mut self, reading_hz: f32, partials: Vec<Partial>) {
+        self.partial_frames.push((reading_hz, partials));
+        self.current_partials = self.partials_at(reading_hz);
+    }
+
+    /// Reduce the frames read within [`READING_AGREEMENT_CENTS`] of
+    /// `reading_hz`.
+    fn partials_at(&self, reading_hz: f32) -> Vec<Partial> {
+        let frames: Vec<Vec<Partial>> = self
+            .partial_frames
+            .iter()
+            .filter(|(hz, _)| cents_between(*hz, reading_hz).abs() <= READING_AGREEMENT_CENTS)
+            .map(|(_, partials)| partials.clone())
+            .collect();
+        reduce_partial_frames(&frames)
     }
 
     /// The partials measured for the current reading: the per-partial median
@@ -161,8 +180,9 @@ impl ProfilingScreen {
         // target it was measured against + detection confidence) and its
         // captured partial spectrum (#22) - the latter reduced across the
         // strike's frames rather than taken from the last one (#86).
-        let partials = std::mem::take(&mut self.current_partials);
-        self.partial_frames.clear();
+        // Only frames that agree with the confirmed reading count (#96).
+        let partials = self.partials_at(freq);
+        self.reset_partials();
         self.profile.record_note_full(
             note.midi,
             freq,
@@ -223,6 +243,10 @@ impl ProfilingScreen {
         (self.current_note_idx, 88)
     }
 }
+
+/// How far a frame's reading may sit from the confirmed one and still belong
+/// to the same strike. Half a semitone keeps the previous key out (issue #96).
+const READING_AGREEMENT_CENTS: f32 = 50.0;
 
 /// Frames whose own f0 estimate sits further than this from the strike's
 /// median f0 are dropped before reducing (issue #86). The analyzer
@@ -547,7 +571,7 @@ mod tests {
     fn test_confirm_persists_current_partials() {
         let mut screen = ProfilingScreen::new();
         screen.update(27.5, 3.0, 0.9);
-        screen.set_current_partials(sample_partials());
+        screen.set_current_partials(27.5, sample_partials());
 
         assert_eq!(screen.current_partials(), sample_partials().as_slice());
         screen.confirm_note();
@@ -570,7 +594,7 @@ mod tests {
     fn test_confirm_does_not_leak_partials_into_next_note() {
         let mut screen = ProfilingScreen::new();
         screen.update(27.5, 3.0, 0.9);
-        screen.set_current_partials(sample_partials());
+        screen.set_current_partials(27.5, sample_partials());
         screen.confirm_note();
 
         // Next note's reading arrives with no partials set yet.
@@ -590,15 +614,37 @@ mod tests {
         // confidence floor, which happens mid-strike - wiping the capture
         // there would discard exactly the frames confirm is meant to reduce.
         let mut screen = ProfilingScreen::new();
-        screen.set_current_partials(sample_partials());
+        screen.set_current_partials(27.5, sample_partials());
         screen.clear();
         assert_eq!(screen.current_partials(), sample_partials().as_slice());
     }
 
     #[test]
+    fn test_confirm_ignores_frames_of_the_previous_key() {
+        // Issue #96: right after a confirm the previous key's tail reads
+        // against the new target, and can outnumber the new strike's frames.
+        let mut screen = ProfilingScreen::new();
+        let previous = 27.5 * 2.0f32.powf(-1.0 / 12.0);
+        for _ in 0..5 {
+            screen.set_current_partials(previous, harmonic_frame(previous, &[(1, 0.9), (2, 0.6)]));
+        }
+        for _ in 0..3 {
+            screen.set_current_partials(27.5, harmonic_frame(27.5, &[(1, 0.5), (2, 0.4)]));
+        }
+        screen.update(27.5, 0.0, 0.9);
+        screen.confirm_note();
+
+        let recorded = screen.profile().notes[0].as_ref().expect("A0 recorded");
+        assert_eq!(
+            recorded.partials,
+            harmonic_frame(27.5, &[(1, 0.5), (2, 0.4)])
+        );
+    }
+
+    #[test]
     fn test_skip_note_resets_partials() {
         let mut screen = ProfilingScreen::new();
-        screen.set_current_partials(sample_partials());
+        screen.set_current_partials(27.5, sample_partials());
         screen.skip_note();
         assert!(screen.current_partials().is_empty());
     }
@@ -607,7 +653,7 @@ mod tests {
     fn test_go_back_resets_partials() {
         let mut screen = ProfilingScreen::new();
         screen.skip_note();
-        screen.set_current_partials(sample_partials());
+        screen.set_current_partials(27.5, sample_partials());
         screen.go_back();
         assert!(screen.current_partials().is_empty());
     }
@@ -707,8 +753,8 @@ mod tests {
     fn test_partials_accumulate_across_frames_of_one_strike() {
         // Issue #86: the second frame must not simply overwrite the first.
         let mut screen = ProfilingScreen::new();
-        screen.set_current_partials(harmonic_frame(55.0, &[(1, 0.8), (2, 0.4)]));
-        screen.set_current_partials(harmonic_frame(55.0, &[(1, 0.9), (2, 0.6)]));
+        screen.set_current_partials(55.0, harmonic_frame(55.0, &[(1, 0.8), (2, 0.4)]));
+        screen.set_current_partials(55.0, harmonic_frame(55.0, &[(1, 0.9), (2, 0.6)]));
 
         let reduced = screen.current_partials();
         assert_eq!(reduced.len(), 2);
