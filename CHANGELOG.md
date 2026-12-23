@@ -26,6 +26,10 @@ and a shorter start.
 
 ### Fixed
 
+- Notes from C3 up read the string's fundamental. Stiff strings read up to
+  10 cents sharp. (#96)
+- Room noise below a note no longer blocks its reading. (#96)
+- Profile mode no longer records the previous key's partials. (#96)
 - Confirming a note after it decayed saved 0.0 cents. It now saves the last
   confident reading, and does nothing if there was none. (#80)
 - The key an octave below the target read as in tune. It now gives no
