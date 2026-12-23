@@ -42,3 +42,7 @@ libasound2-dev = { version = "*", stage = ["build"] }
 # in) still need the runtime library: `apt install libasound2`. Every
 # desktop distro ships it already, but headless/minimal images don't. This
 # belongs in the README's Linux install notes once #38 lands.
+
+# GitHub no longer runs the macos-14 image that dist picks by default.
+[dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15"
