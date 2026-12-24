@@ -81,3 +81,35 @@ fn analyze_subcommand_locks_a_synthesized_a4() {
         "expected the synthesized A4 fixture to be identified as A4; got:\n{stdout}"
     );
 }
+
+#[test]
+fn analyze_prints_signed_cents_without_padding_characters() {
+    let mut wav_file = tempfile::Builder::new()
+        .suffix(".wav")
+        .tempfile()
+        .expect("create temp wav file");
+    wav_file
+        .write_all(&synth_wav(MIDI_A4, SAMPLE_RATE, FIXTURE_SECS))
+        .expect("write synthesized wav bytes");
+    wav_file.flush().expect("flush wav file");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_pianito"))
+        .arg("analyze")
+        .arg(wav_file.path())
+        .output()
+        .expect("run pianito analyze");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    let cents: Vec<&str> = stdout
+        .lines()
+        .filter(|line| line.contains(" A4 "))
+        .filter_map(|line| line.split_whitespace().nth(2))
+        .collect();
+    assert!(!cents.is_empty(), "no A4 rows in:\n{stdout}");
+    for value in cents {
+        assert!(
+            value.starts_with(['+', '-']) && value[1..].parse::<f32>().is_ok(),
+            "cents should read like +0.3, got {value:?}"
+        );
+    }
+}

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Profiling reads the whole capture for notes below C4, so a key still ringing
   a semitone below no longer bends the inharmonicity fit of the bass. (#96)
+- `pianito analyze` prints cents with their sign (`+7.9`) instead of padding
+  them with `+` characters (`7.9+++++++++`).
 
 ## [0.1.1] - 2026-12-23
 
