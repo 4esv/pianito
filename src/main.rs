@@ -89,7 +89,7 @@ fn analyze_file(path: &str, a4: f32) -> anyhow::Result<()> {
 
             for (freq, note, cents, confidence) in &detections {
                 println!(
-                    "{:<10.1} {:<8} {:+<12.1} {:<10.2}",
+                    "{:<10.1} {:<8} {:<+12.1} {:<10.2}",
                     freq, note, cents, confidence
                 );
             }
