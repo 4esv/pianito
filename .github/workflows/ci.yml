@@ -50,14 +50,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: cargo audit
 
-  # Guards the `rust-version = "1.82"` floor declared in Cargo.toml. Runs on
+  # Guards the `rust-version = "1.88"` floor declared in Cargo.toml. Runs on
   # ubuntu-latest (cheapest runner); needs the same ALSA headers as the Linux
   # test leg since cpal's build script still runs under `cargo check`.
   msrv:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@1.82
+      - uses: dtolnay/rust-toolchain@1.88
       - uses: Swatinem/rust-cache@v2
       - name: Install ALSA dev headers
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config

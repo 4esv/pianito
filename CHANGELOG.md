@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Building from source needs Rust 1.88. ratatui moved to 0.30 and crossterm
+  to 0.29, which drops an `lru` release with an open unsoundness advisory.
+
 ## [0.1.1] - 2026-12-23
 
 Fixes from the first run on a real piano, a spinet
