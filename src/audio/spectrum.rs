@@ -109,20 +109,25 @@ struct MagnitudeSpectrum {
 }
 
 impl MagnitudeSpectrum {
-    /// Strongest local maximum with its peak bin in `low_hz..=high_hz`, as
+    /// Strongest local maximum in `low_hz..=high_hz`, as
     /// `(sub-bin frequency, amplitude)`.
+    ///
+    /// The search starts from whole bins, so it can reach up to a bin outside
+    /// the band. The limits apply to the interpolated frequency: in the bass a
+    /// bin is wider than the gap to the previous key (issue #96).
     fn peak_between(&self, low_hz: f32, high_hz: f32) -> Option<(f32, f32)> {
         let mags = &self.mags;
         let low = ((low_hz / self.bin_hz).floor() as usize).max(1);
         let high = ((high_hz / self.bin_hz).ceil() as usize).min(mags.len().saturating_sub(2));
-        let peak = (low..=high)
+        (low..=high)
             .filter(|&i| mags[i] > 0.0 && mags[i] >= mags[i - 1] && mags[i] >= mags[i + 1])
-            .max_by(|&a, &b| mags[a].total_cmp(&mags[b]))?;
-        let (delta, magnitude) = parabolic_peak(mags[peak - 1], mags[peak], mags[peak + 1]);
-        Some((
-            (peak as f32 + delta) * self.bin_hz,
-            2.0 * magnitude / self.s1,
-        ))
+            .map(|i| {
+                let (delta, magnitude) = parabolic_peak(mags[i - 1], mags[i], mags[i + 1]);
+                ((i as f32 + delta) * self.bin_hz, magnitude)
+            })
+            .filter(|&(hz, _)| hz >= low_hz && hz <= high_hz)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(hz, magnitude)| (hz, 2.0 * magnitude / self.s1))
     }
 
     /// [`peak_between`](Self::peak_between) for a band of `cents` either side
