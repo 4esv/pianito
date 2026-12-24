@@ -346,11 +346,10 @@ impl App {
             return;
         };
 
-        // Bass notes get the whole window; treble is trimmed to its shorter
-        // register window (the same tiering `PitchDetector::detect_for_target`
-        // uses) so a long buffer's decayed tail or the next strike doesn't
-        // dilute the FFT.
-        let window = PitchDetector::window_for_target(profiling.target_freq());
+        // Below C4 the FFT needs the whole capture; treble is trimmed to its
+        // shorter register window so a long buffer's decayed tail or the next
+        // strike doesn't dilute it.
+        let window = PitchDetector::window_for_partials(profiling.target_freq());
         let want = (self.sample_rate as f64 * window.as_secs_f64()).round() as usize;
         let trimmed = if want > 0 && samples.len() > want {
             &samples[samples.len() - want..]
@@ -2030,6 +2029,38 @@ mod tests {
             captured,
             expected_second.as_slice(),
             "the last frame must not simply overwrite the earlier ones"
+        );
+    }
+
+    #[test]
+    fn test_profiling_fits_bass_b_while_the_previous_key_rings() {
+        // Issue #96: B came out several times wrong from E2 to F#2. A 200 ms
+        // window cannot separate the low partials from a semitone below.
+        let mut app = profiling_app();
+        let (previous, f0, b) = (77.78, 82.41, 3e-4);
+        app.profiling.as_mut().unwrap().set_target_freq(f0);
+        let amps: Vec<(u16, f32)> = (1..=8).map(|n| (n, 0.2 / f32::from(n))).collect();
+        let note = |f, gain: f32| {
+            let amps: Vec<_> = amps.iter().map(|&(n, a)| (n, a * gain)).collect();
+            TestAudioSource::inharmonic(f, b, &amps, 0.4, TEST_SAMPLE_RATE)
+        };
+        let mixed: Vec<f32> = note(f0, 1.0)
+            .samples()
+            .iter()
+            .zip(note(previous, 0.3).samples())
+            .map(|(a, b)| a + b)
+            .collect();
+
+        app.capture_profiling_partials(f0, 0.9, &mixed);
+
+        let partials = app.profiling.as_ref().unwrap().current_partials();
+        let fit = crate::tuning::inharmonicity::fit_note_inharmonicity(partials).expect("fit");
+        // The 200 ms window read 0.32 times the string's B; the whole capture
+        // reads 1.34 times.
+        assert!(
+            (fit.b / b - 1.0).abs() < 0.5,
+            "B fit {:.2} times the string's",
+            fit.b / b
         );
     }
 

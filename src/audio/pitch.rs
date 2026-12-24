@@ -158,6 +158,17 @@ impl PitchDetector {
         }
     }
 
+    /// Window of the FFT that profiling reads partials from. Below C4 it is the
+    /// whole capture: a shorter one cannot separate the low partials from the
+    /// previous key, which may still ring a semitone below (issue #96).
+    pub fn window_for_partials(target_hz: f32) -> Duration {
+        if target_hz < 261.626 {
+            Self::MAX_WINDOW
+        } else {
+            Self::window_for_target(target_hz)
+        }
+    }
+
     /// Detect pitch when the target note is known (guided mode).
     ///
     /// Two things the full-range [`detect`](Self::detect) can't do without the

@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Building from source needs Rust 1.88. ratatui moved to 0.30 and crossterm
   to 0.29, which drops an `lru` release with an open unsoundness advisory.
 
+### Fixed
+
+- Profiling reads the whole capture for notes below C4, so a key still ringing
+  a semitone below no longer bends the inharmonicity fit of the bass. (#96)
+
 ## [0.1.1] - 2026-12-23
 
 Fixes from the first run on a real piano, a spinet
