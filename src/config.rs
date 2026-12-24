@@ -34,7 +34,7 @@ pub struct Args {
     pub menu: bool,
 
     /// Custom A4 reference frequency in Hz.
-    #[arg(long)]
+    #[arg(long, value_parser = parse_a4, allow_negative_numbers = true)]
     pub a4: Option<f32>,
 
     /// Beep once when a note locks into the in-tune zone.
@@ -81,6 +81,19 @@ fn parse_duration(s: &str) -> Result<f32, String> {
         return Err("duration must be between 0 and 60 seconds".to_string());
     }
     Ok(duration)
+}
+
+/// Whether `hz` can serve as a reference pitch. Zero, negative and
+/// non-finite values leave every note without a target frequency.
+fn is_valid_a4(hz: f32) -> bool {
+    hz.is_finite() && hz > 0.0
+}
+
+fn parse_a4(s: &str) -> Result<f32, String> {
+    s.parse()
+        .ok()
+        .filter(|&hz| is_valid_a4(hz))
+        .ok_or_else(|| "A4 must be a frequency above 0 Hz".to_string())
 }
 
 /// Application configuration loaded from file.
@@ -178,7 +191,11 @@ impl Config {
     /// Merge CLI args with config, returning effective settings.
     pub fn merge_with_args(&self, args: &Args) -> EffectiveConfig {
         EffectiveConfig {
-            a4: args.a4.unwrap_or(self.a4),
+            a4: args.a4.unwrap_or(if is_valid_a4(self.a4) {
+                self.a4
+            } else {
+                default_a4()
+            }),
             tolerance: self.tolerance,
             beep: args.beep || self.beep,
             quick_mode: args.quick || self.default_mode == "quick",
@@ -608,5 +625,29 @@ mod tests {
         };
         let effective = config.merge_with_args(&args(None, false, false));
         assert_eq!(effective.stretch, StretchMode::Profile);
+    }
+
+    #[test]
+    fn test_a4_without_a_pitch_is_rejected_on_the_command_line() {
+        for bad in ["0", "-440", "nan", "inf", "concert"] {
+            assert!(
+                Args::try_parse_from(["pianito", "--a4", bad]).is_err(),
+                "--a4 {bad} was accepted"
+            );
+        }
+        let args = Args::try_parse_from(["pianito", "--a4", "415"]).unwrap();
+        assert_eq!(args.a4, Some(415.0));
+    }
+
+    #[test]
+    fn test_a4_without_a_pitch_in_the_config_falls_back_to_440() {
+        let args = Args::try_parse_from(["pianito"]).unwrap();
+        for bad in [0.0, -440.0, f32::NAN, f32::INFINITY] {
+            let config = Config {
+                a4: bad,
+                ..Config::default()
+            };
+            assert_eq!(config.merge_with_args(&args).a4, 440.0, "a4 = {bad}");
+        }
     }
 }

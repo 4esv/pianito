@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a semitone below no longer bends the inharmonicity fit of the bass. (#96)
 - `pianito analyze` prints cents with their sign (`+7.9`) instead of padding
   them with `+` characters (`7.9+++++++++`).
+- `--a4` rejects values that are not a frequency above 0 Hz. The same values
+  in `config.toml` fall back to 440.
 
 ## [0.1.1] - 2026-12-23
 
