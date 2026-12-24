@@ -93,6 +93,11 @@ const ODD_PARTIAL_CENTS: f32 = 30.0;
 /// an octave below. The upright in issue #96 had noise peaks at 2.5-4%.
 const ODD_PARTIAL_RATIO: f32 = 0.1;
 
+/// How far that odd partial must stand above the median magnitude around it.
+/// Once a note has decayed towards the room, noise alone clears
+/// [`ODD_PARTIAL_RATIO`].
+const ODD_PARTIAL_OVER_FLOOR: f32 = 4.0;
+
 /// Upper bound on the zero-padded transform size, so a pathologically long
 /// window can't allocate an enormous buffer.
 const MAX_FFT_SIZE: usize = 1 << 18;
@@ -123,6 +128,18 @@ impl MagnitudeSpectrum {
             (peak as f32 + delta) * self.bin_hz,
             2.0 * magnitude / self.s1,
         ))
+    }
+
+    /// Median amplitude within `half_width_hz` of `hz`: the noise there, since
+    /// a few narrow peaks do not move a median.
+    fn floor_around(&self, hz: f32, half_width_hz: f32) -> f32 {
+        let last = self.mags.len().saturating_sub(1);
+        let low = (((hz - half_width_hz) / self.bin_hz).max(1.0) as usize).min(last);
+        let high = (((hz + half_width_hz) / self.bin_hz) as usize).min(last);
+        let mut band = self.mags[low..=high.max(low)].to_vec();
+        let mid = band.len() / 2;
+        let (_, median, _) = band.select_nth_unstable_by(mid, f32::total_cmp);
+        2.0 * *median / self.s1
     }
 
     /// [`peak_between`](Self::peak_between) for a band of `cents` either side
@@ -221,8 +238,9 @@ impl PartialAnalyzer {
     /// `3 * reading_hz / 2`; a note an octave lower has its partials 1 and 3
     /// there. Either one counts, since a weak fundamental can leave partial 3
     /// as the only evidence. The peak must sit within [`ODD_PARTIAL_CENTS`] of
-    /// its place and reach [`ODD_PARTIAL_RATIO`] of the strongest partial, so
-    /// room noise elsewhere between the partials does not count.
+    /// its place, reach [`ODD_PARTIAL_RATIO`] of the strongest partial and
+    /// stand [`ODD_PARTIAL_OVER_FLOOR`] times above the noise around it, so
+    /// room noise does not count.
     pub fn has_octave_below(&self, samples: &[f32], reading_hz: f32) -> bool {
         if reading_hz <= 0.0 {
             return false;
@@ -236,10 +254,17 @@ impl PartialAnalyzer {
             .iter()
             .map(|p| p.amplitude)
             .fold(0.0f32, f32::max);
+        // Wide enough to hold more noise than any one peak's main lobe.
+        let lobe_hz = 2.0 * self.sample_rate as f32 / samples.len() as f32;
+        let half_width = (lower / 2.0).max(3.0 * lobe_hz);
         [1.0, 3.0].iter().any(|n| {
             spectrum
                 .peak_within(n * lower, ODD_PARTIAL_CENTS)
-                .is_some_and(|(_, amplitude)| amplitude >= ODD_PARTIAL_RATIO * strongest)
+                .is_some_and(|(hz, amplitude)| {
+                    amplitude >= ODD_PARTIAL_RATIO * strongest
+                        && amplitude
+                            >= ODD_PARTIAL_OVER_FLOOR * spectrum.floor_around(hz, half_width)
+                })
         })
     }
 
