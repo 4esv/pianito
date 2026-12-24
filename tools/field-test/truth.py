@@ -4,7 +4,9 @@ For a take of a known key: grid-search f0 (+-250 cents of ET) and B to maximize
 peak energy at predicted partials f_n = n f0 sqrt(1 + B n^2), then locate each
 partial peak sub-bin and least-squares refit (f0, B). Also reports the spread of
 the strongest cluster near partials 1-2 (mistuned unison strings show as split
-peaks). Usage: truth.py <wav> <midi> [...] -> JSON lines.
+peaks). `cents` is the stiffness-free f0; `p1_cents` is partial 1,
+f0 sqrt(1 + B), which is the pitch a tuner shows. Both are against 440 ET.
+Usage: truth.py [--noise <silence.wav>] <wav> <midi> [...] -> JSON lines.
 """
 import json, sys
 import numpy as np
@@ -91,6 +93,7 @@ def analyze(path, midi):
             spread = round(float(cents(max(fr), min(fr))), 1)
     return dict(path=path, midi=midi, target=target,
                 cents=round(float(cents(fit_f0, target)), 2), B=float(fit_B),
+                p1_cents=round(float(cents(fit_f0 * np.sqrt(1 + fit_B), target)), 2),
                 nparts=len(parts), strongest_n=strongest[0] if strongest else None,
                 unison_spread_c=spread,
                 partial_cents=[(n, round(float(cents(f / n, fit_f0)), 1)) for n, f, _ in parts])

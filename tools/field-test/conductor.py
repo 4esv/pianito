@@ -4,12 +4,14 @@
 # ///
 """Hands-free recording conductor for pianito field testing.
 
-Speaks each step aloud (macOS `say`), waits for the player's strike, records a
+Speaks each step aloud (`say` on macOS; `espeak-ng`, `espeak` or `spd-say` on
+Linux; FIELD_TTS overrides the command), waits for the player's strike, records a
 fixed window from onset, saves one WAV per step plus a continuous session WAV,
-and logs JSONL events. Live control via a ctl file (one command per write):
+and logs JSONL events. FIELD_INPUT picks the input device by name or index;
+unset records from the system default. Live control via a ctl file (one command per write):
   pause | resume | redo | skip | back | goto <id> | say <text> | next | quit
 """
-import json, os, queue, subprocess, sys, threading, time
+import json, os, queue, shlex, shutil, subprocess, sys, threading, time
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +21,24 @@ import soundfile as sf
 SR = 48000
 BLOCK = 480  # 10 ms
 NAMES = ["A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"]
+
+
+def tts_command():
+    """The command that speaks its last argument and returns when it is done."""
+    override = os.environ.get("FIELD_TTS")
+    if override:
+        return shlex.split(override)
+    for cmd in (["say", "-r", "200"], ["espeak-ng"], ["espeak"], ["spd-say", "-w"]):
+        if shutil.which(cmd[0]):
+            return cmd
+    sys.exit("No speech command found. Install espeak-ng, or set FIELD_TTS.")
+
+
+def input_device():
+    name = os.environ.get("FIELD_INPUT")
+    if not name:
+        return None
+    return int(name) if name.isdigit() else name
 
 
 def note_name(midi):
@@ -43,7 +63,8 @@ class Recorder:
         self.lock = threading.Lock()
         self.full = sf.SoundFile(outdir / "session_full.wav", "w", SR, 1, "FLOAT")
         self.stream = sd.InputStream(samplerate=SR, channels=1, blocksize=BLOCK,
-                                     dtype="float32", callback=self._cb)
+                                     device=input_device(), dtype="float32",
+                                     callback=self._cb)
         self.stream.start()
         threading.Thread(target=self._writer, daemon=True).start()
 
@@ -85,6 +106,7 @@ class Conductor:
         self.rec = Recorder(self.outdir)
         self.floor_db = -60.0
         self.paused = False
+        self.tts = tts_command()
 
     def emit(self, **kw):
         kw["t"] = round(time.time(), 2)
@@ -93,7 +115,7 @@ class Conductor:
 
     def say(self, text):
         self.emit(ev="say", text=text)
-        subprocess.run(["say", "-r", "200", text])
+        subprocess.run([*self.tts, text])
         time.sleep(0.25)  # let the speaker ring down before listening
 
     def poll_ctl(self):

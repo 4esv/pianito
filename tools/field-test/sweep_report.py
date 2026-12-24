@@ -3,9 +3,11 @@
 Usage: sweep_report.py <session_dir>/p1_sweep
 Reads the latest take per key (takes/nMMM_<note>.tN.wav), runs truth.py (with
 the setup pass's silence take as the noise profile) and replay, prints a table
-and writes report.json. Cents are against 440 ET; err_* = pianito - truth.
+and writes report.json. Cents are against 440 ET; truth is partial 1 (truth.py's
+p1_cents, what a tuner shows), err_* = pianito - truth. Without `uv` it runs
+truth.py under this interpreter, which then needs numpy and soundfile.
 """
-import json, re, subprocess, sys
+import json, re, shutil, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -26,8 +28,12 @@ def jsonl(cmd):
     return {j["midi"]: j for j in map(json.loads, out.splitlines())}
 
 
-truth = jsonl(["uv", "run", "-q", "--with", "numpy", "--with", "soundfile", "python",
-               str(HERE / "truth.py"), "--noise", str(noise), *args])
+python = (["uv", "run", "-q", "--with", "numpy", "--with", "soundfile", "python"]
+          if shutil.which("uv") else [sys.executable])
+noise_args = ["--noise", str(noise)] if noise.exists() else []
+if not noise_args:
+    print(f"no silence take at {noise}: scoring without noise subtraction", file=sys.stderr)
+truth = jsonl([*python, str(HERE / "truth.py"), *noise_args, *args])
 rep = jsonl([str(REPLAY), *args])
 
 NAMES = ["A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"]
@@ -40,10 +46,10 @@ for m in sorted(latest):
     t, r = truth[m], rep[m]
     note = f"{NAMES[(m - 21) % 12]}{(m - 21 + 9) // 12}"
     g, f = med(r["guided"]), med(r["full"])
-    row = dict(midi=m, note=note, truth=t["cents"], B=t["B"], uni=t["unison_spread_c"],
+    row = dict(midi=m, note=note, truth=t["p1_cents"], f0=t["cents"], B=t["B"], uni=t["unison_spread_c"],
                guided=g, g_ok=pct(r["guided"], r["frames"]), full=f, f_ok=pct(r["full"], r["frames"]),
-               fit_log10b=med(r["fit_log10b"]), err_g=None if g is None else g - t["cents"])
+               fit_log10b=med(r["fit_log10b"]), err_g=None if g is None else g - t["p1_cents"])
     rows.append(row)
-    print(f"{note:5} {fmt(t['cents'])} {t['B']:8.5f} {fmt(t['unison_spread_c'], 5)} | {fmt(g)} {row['g_ok']:4.0f} | "
+    print(f"{note:5} {fmt(t['p1_cents'])} {t['B']:8.5f} {fmt(t['unison_spread_c'], 5)} | {fmt(g)} {row['g_ok']:4.0f} | "
           f"{fmt(f, 8)} {row['f_ok']:4.0f} | {fmt(row['err_g'], 6)}")
 json.dump(rows, open(d / "report.json", "w"), indent=1)

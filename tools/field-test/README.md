@@ -6,9 +6,9 @@ run: [`docs/field-tests/2026-09-26-everett-spinet.md`](../../docs/field-tests/20
 
 | Tool | Does |
 |---|---|
-| `conductor.py` | Hands-free recorder. Speaks each step (`say`), waits for the strike, saves one WAV per take, retries on silence, clipping or a far-off key. Steer it live with `echo pause\|resume\|redo\|skip\|back\|next\|quit > <dir>/ctl`. |
+| `conductor.py` | Hands-free recorder. Speaks each step, waits for the strike, saves one WAV per take, retries on silence, clipping or a far-off key. Steer it live with `echo pause\|resume\|redo\|skip\|back\|next\|quit > <dir>/ctl`. |
 | `plans.py` | Writes the step plans: `setup`, `sweep`, `edges`, `recheck`, `record`. |
-| `replay/` | Runs takes through pianito's real code: guided (Tuning), full-range (Profile), profile partial fit. `--railsback` dumps the default stretch curve. |
+| `replay/` | Runs takes through pianito's real code: guided (Tuning and Profile), the full-range detector, profile partial fit. `--railsback` dumps the default stretch curve. |
 | `truth.py` | Independent reference: grid search + least squares for f0 and B, room-noise subtraction, unison spread. Not pianito code. |
 | `sweep_report.py` | truth vs replay for a sweep, with `report.json`. |
 | `live_result.py` | Scores a real TUI tuning session from a `record` capture made alongside it. |
@@ -16,8 +16,11 @@ run: [`docs/field-tests/2026-09-26-everett-spinet.md`](../../docs/field-tests/20
 
 ## Run
 
-macOS, `uv` on PATH, mic permission for the terminal. Unmute the output first,
-or the prompts are silent.
+macOS or Linux, with `uv` on PATH (`sweep_report.py` also runs without it, given
+numpy and soundfile). On macOS the terminal needs mic permission. On Linux,
+install the ALSA headers (`libasound2-dev`), PortAudio (`libportaudio2`) and
+`espeak-ng`. Unmute the output first, or the prompts are silent. `FIELD_INPUT`
+picks the input device; `FIELD_TTS` the speech command.
 
 ```sh
 cd tools/field-test
