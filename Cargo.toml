@@ -9,7 +9,7 @@ homepage = "https://github.com/4esv/pianito"
 readme = "README.md"
 keywords = ["piano", "tuner", "tuning", "tui", "audio"]
 categories = ["command-line-utilities", "multimedia::audio"]
-rust-version = "1.82"
+rust-version = "1.88"
 # NOTE: patterns are anchored to the package root. `/README.md` (not bare
 # `README.md`, which matches at any depth under gitignore glob rules) keeps the
 # test corpus's own docs — e.g. tests/fixtures/piano_samples/README.md — out of
@@ -24,8 +24,8 @@ hound = "3.5"
 rustfft = "6"
 
 # Terminal UI
-ratatui = "0.29"
-crossterm = "0.28"
+ratatui = "0.30"
+crossterm = "0.29"
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }

@@ -76,7 +76,7 @@ cargo binstall pianito
 
 ### From source
 
-Requires Rust 1.82+. On Linux, first install the ALSA
+Requires Rust 1.88+. On Linux, first install the ALSA
 development headers and `pkg-config`. cpal's ALSA backend links against
 `libasound` at build time:
 
