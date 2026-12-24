@@ -78,7 +78,7 @@ fn replay(path: &str, midi: u8, t0_secs: f32, guided_only: bool) -> Value {
     let target = et(midi);
     let win = PitchDetector::max_window_samples(sr);
     let hop = sr as usize / 50;
-    let register = PitchDetector::window_for_target(target);
+    let register = PitchDetector::window_for_partials(target);
     let register_len = (sr as f64 * register.as_secs_f64()).round() as usize;
 
     let mut guided_filter = MedianFilter::new(MedianFilter::DEFAULT_WINDOW);
